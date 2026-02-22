@@ -1,0 +1,173 @@
+---
+title: "final"
+format: html
+---
+In this study, we investigate the ecological dynamics of a mutualistic relationship between a general mutualist relationship. For this example, we are going to explore bees and flowers to make these concepts easier to visualize. Flowers and bees are often seen as dependent on one another: bees pollinate flowers, facilitating their reproduction, and flowers provide nectar, which is a food source for bees. This mutualistic interaction is crucial for the pollination of many plant species and the survival of bee populations. However, this relationship can be disrupted by external factors, such as the introduction of predators that target one of the species involved in the interaction.
+
+In this model, we extend the classic mutualism model by introducing a general predator of bees. The motivation for this study is to explore how the presence of a bee predator could affect the population dynamics of both the flower and bee populations. Specifically, we are motivated to see how does the presence of a bee predator influence the population of flowers and bees and can mutualistic systems like this one withstand the introduction of a predator?
+
+We begin with the mutualistic model of flowers and bees. The two species interact with each other in a way that promotes mutual growth:
+
+$$
+\frac{dx}{dt} = r_1 x (1 - \frac{x}{K_1} + \alpha y)
+$$
+
+
+$$
+\frac{dy}{dt} = r_2 y (1 - \frac{y}{K_2} + \beta x)
+$$
+Where:
+
+$x(t)$: Flower population (state variable 1)
+
+$y(t)$: Bee population (state variable 2)
+
+$r_1, r_2$: Intrinsic growth rates of flowers and bees
+
+$K_1, K_2$: Carrying capacities of flowers and bees
+
+$\alpha, \beta$: Interaction coefficients that represent the mutual benefit between bees and flowers
+
+The mutualistic terms $\alpha y$ and $\beta x$ cause the populations to grow faster in the presence of the other species.
+
+Now, we introduce a predator of the bees into the system. This predator will reduce the growth rate of the bee population.
+
+$$
+\frac{dx}{dt} = r_1 x (1 - \frac{x}{K_1} + \alpha y)
+$$
+
+
+$$
+\frac{dy}{dt} = r_2 y (1 - \frac{y}{K_2} + \beta x) - p y
+$$
+
+Where:
+
+$p$: Rate of bee predation by the predator
+
+The term $-py$ represents the reduction in the bee population due to predation.
+The predator's presence decreases the bee population, which could disrupt the mutualistic relationship between flowers and bees. 
+
+To simulate the model, we can choose reasonable parameter values for the system. Let’s consider the following set of parameters for both the mutualistic and modified systems:
+
+$r1$ = 0.5, $K_1$ = 1000, $\alpha$ = 0.001
+
+$r2$ = 0.3, $K_2$ = 200, $\alpha$ = 0.002
+
+$p$ = 0.05
+
+
+
+
+```{r}
+#| echo: false
+#| message: false
+#| warning: false
+# Load required packages
+library(deSolve)
+library(ggplot2)
+library(tidyr)
+
+# Define parameters
+base_params <- c(r1 = 0.5, K1 = 1000, alpha = 0.001, 
+                 r2 = 0.3, K2 = 200, beta = 0.001)
+
+# Define the system of differential equations
+system <- function(t, state, parameters) {
+  with(as.list(c(state, parameters)), {
+    dx <- r1 * x * (1 - x / K1 + alpha * y)
+    dy <- r2 * y * (1 - y / K2 + beta * x)
+    list(c(dx, dy))
+  })
+}
+
+# Initial state and time vector
+state <- c(x = 10, y = 10)
+times <- seq(0, 100, length.out = 1000)
+
+# Solve the system
+out <- ode(y = state, times = times, func = system, parms = base_params)
+out_df <- as.data.frame(out)
+
+# Reshape for ggplot
+out_long <- pivot_longer(out_df, cols = c("x", "y"), names_to = "variable", values_to = "value")
+
+# Manually change variable names
+out_long$variable[out_long$variable == "x"] <- "Flowers"
+out_long$variable[out_long$variable == "y"] <- "Bees"
+
+# Plot using ggplot with updated names for x and y
+ggplot(out_long, aes(x = time, y = value, color = variable)) +
+  geom_line(size = 1) +
+  labs(title = "Dynamics of Flowers and Bees",
+       x = "Time",
+       y = "Population",
+       color = "Species") +
+  scale_color_manual(values = c("Flowers" = "blue", "Bees" = "red")) +  
+  theme_minimal(base_size = 14) +  
+  theme(legend.title = element_blank())  
+
+```
+equilibria: (0,0), (1500, 500), (1000, 0), (0, 200)
+The (0,0) equilibrium is unstable. With any number of bees and flowers, the population grows away from 0 and towards the carrying capacity, (1500, 500). This equilibrium is stable. This is what we expect to see without any terms to reduce the populations.
+
+Now we introduce the predation term and see how increasing that term affects equilibrium values.
+```{r}
+#| echo: false
+#| message: false
+#| warning: false
+library(deSolve)
+library(ggplot2)
+library(tidyr)
+library(dplyr)
+
+# Model with predation
+model_with_predation <- function(t, state, parameters) {
+  with(as.list(c(state, parameters)), {
+    dxdt <- r1 * x * (1 - x / K1 + alpha * y)
+    dydt <- r2 * y * (1 - y / K2 + beta * x) - p * y
+    return(list(c(dxdt, dydt)))
+  })
+}
+
+# Fixed parameters
+base_params <- c(r1 = 0.5, K1 = 1000, alpha = 0.001, 
+                 r2 = 0.3, K2 = 200, beta = 0.001)
+
+# Initial state and time
+initial_state <- c(x = 50, y = 30)
+times <- seq(0, 500, by = 1)  
+
+# Range of predation rates
+p_values <- seq(0, 1, by = 0.05)
+
+# Simulate across values of p
+results <- lapply(p_values, function(p_val) {
+  params <- c(base_params, p = p_val)
+  out <- ode(y = initial_state, times = times, func = model_with_predation, parms = params)
+  last_row <- tail(out, 1)
+  data.frame(p = p_val, Flowers = last_row[2], Bees = last_row[3])
+})
+
+# Combine results
+df_equilibrium <- do.call(rbind, results) |>
+  pivot_longer(cols = c(Flowers, Bees), names_to = "Species", values_to = "Equilibrium")
+
+# Plot for equilibrium populations vs. predation rate
+ggplot(df_equilibrium, aes(x = p, y = Equilibrium, color = Species)) +
+  geom_line(size = 1) +
+  labs(title = "Equilibrium Populations vs. Predation Rate (p)",
+       x = "Predation Rate (p)",
+       y = "Equilibrium Population") +
+  scale_color_manual(values = c("Flowers" = "blue", "Bees" = "red")) + 
+  theme_minimal(base_size = 14) + 
+  theme(legend.title = element_blank())  
+
+```
+
+The introduction of a bee predator significantly affects the dynamics of the mutualistic relationship. While the bee population is reduced by predation, the flowers’ ability to reproduce is compromised. This leads to lower equilibrium values. As $p$ increases, the equilibrium values decrease until one of the populations finally goes extinct.
+
+A few key takeaways are the introduction of a predator will compromise the entire mutualistic system, and mutualistic relationships can withstand predation to a certain extent.
+
+Future directions you can take this analysis is adding more terms to simulate real growth and death. In our graph, once the bees go extinct, the flower equilibrium doesnt grow or decay, it just stays constant. This is not biologically correct, but it makes sense in our simulation because there are no extra outside terms to promote growth or decay.
+
